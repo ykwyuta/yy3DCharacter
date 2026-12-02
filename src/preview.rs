@@ -112,7 +112,15 @@ pub fn render(mesh: &Mesh, camera: Camera, width: usize, height: usize) -> Frame
     let mut frame = Frame {
         width,
         height,
-        pixels: backdrop(width, height, floor_y, camera.portrait, scale, sin_pitch),
+        pixels: backdrop(
+            width,
+            height,
+            floor_y,
+            camera.portrait,
+            scale,
+            sin_pitch,
+            mesh.illustrated,
+        ),
     };
     let mut z_buffer = vec![f32::NEG_INFINITY; width * height];
     let key = (right * -0.49 + up * 0.80 + view * 0.59).unit();
@@ -123,8 +131,13 @@ pub fn render(mesh: &Mesh, camera: Camera, width: usize, height: usize) -> Frame
             .iter()
             .map(|v| {
                 let position = v.position - target;
-                let light =
-                    0.66 + 0.36 * v.normal.dot(key).max(0.0) + 0.13 * v.normal.dot(rim).max(0.0);
+                let key_light = v.normal.dot(key).max(0.0);
+                let rim_light = v.normal.dot(rim).max(0.0);
+                let light = if mesh.illustrated {
+                    (0.84 + 0.18 * key_light + 0.05 * rim_light) * v.tone
+                } else {
+                    (0.66 + 0.36 * key_light + 0.13 * rim_light) * v.tone
+                };
                 Point {
                     x: origin_x + position.dot(right) * scale,
                     y: origin_y - position.dot(up) * scale,
@@ -165,7 +178,49 @@ pub fn render(mesh: &Mesh, camera: Camera, width: usize, height: usize) -> Frame
             }
         }
     }
+    if mesh.illustrated {
+        ink_edges(&mut frame, &z_buffer);
+    }
     frame
+}
+
+fn ink_edges(frame: &mut Frame, depth: &[f32]) {
+    let (width, height) = (frame.width, frame.height);
+    let radius = (height / 730).clamp(1, 3);
+    if width <= 2 * radius || height <= 2 * radius {
+        return;
+    }
+    for y in radius..height - radius {
+        for x in radius..width - radius {
+            let i = y * width + x;
+            let depth_here = depth[i];
+            if !depth_here.is_finite() {
+                continue;
+            }
+            let other_side = [
+                i - radius,
+                i + radius,
+                i - width * radius,
+                i + width * radius,
+            ]
+            .into_iter()
+            .map(|j| depth[j])
+            .fold(f32::INFINITY, f32::min);
+            let shade = if !other_side.is_finite() {
+                0.52
+            } else if depth_here - other_side > 0.035 {
+                0.80
+            } else {
+                continue;
+            };
+            let rgb = frame.pixels[i].to_be_bytes();
+            frame.pixels[i] = pixel([
+                f32::from(rgb[1]) * shade + 12.0 * (1.0 - shade),
+                f32::from(rgb[2]) * shade + 8.0 * (1.0 - shade),
+                f32::from(rgb[3]) * shade + 9.0 * (1.0 - shade),
+            ]);
+        }
+    }
 }
 
 fn edge(a: &Point, b: &Point, x: f32, y: f32) -> f32 {
@@ -184,6 +239,7 @@ fn backdrop(
     portrait: bool,
     scale: f32,
     pitch: f32,
+    illustrated: bool,
 ) -> Vec<u32> {
     let mut pixels = Vec::with_capacity(width * height);
     let grid_width = width as f32;
@@ -199,11 +255,16 @@ fn backdrop(
             let shadow_x = px * grid_width / shadow_width;
             let s = (1.0 - shadow_x * shadow_x - shadow_y * shadow_y).max(0.0);
             let shadow = if portrait { 0.0 } else { 26.0 * s * s };
-            pixels.push(pixel([
-                33.0 + 68.0 * glow - shadow,
-                34.0 + 46.0 * glow - shadow,
-                53.0 + 54.0 * glow - shadow,
-            ]));
+            let backdrop = if illustrated {
+                [
+                    197.0 + 18.0 * glow,
+                    191.0 + 19.0 * glow,
+                    189.0 + 19.0 * glow,
+                ]
+            } else {
+                [33.0 + 68.0 * glow, 34.0 + 46.0 * glow, 53.0 + 54.0 * glow]
+            };
+            pixels.push(pixel(backdrop.map(|channel| channel - shadow)));
         }
     }
     pixels

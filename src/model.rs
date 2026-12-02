@@ -21,14 +21,16 @@ impl Color {
     }
 
     pub fn linear(self) -> [f32; 3] {
-        self.0.map(|channel| {
-            let x = f32::from(channel) / 255.0;
-            if x <= 0.04045 {
-                x / 12.92
-            } else {
-                ((x + 0.055) / 1.055).powf(2.4)
-            }
-        })
+        self.0
+            .map(|channel| srgb_to_linear(f32::from(channel) / 255.0))
+    }
+}
+
+pub(crate) fn srgb_to_linear(x: f32) -> f32 {
+    if x <= 0.04045 {
+        x / 12.92
+    } else {
+        ((x + 0.055) / 1.055).powf(2.4)
     }
 }
 
@@ -246,19 +248,19 @@ impl Character {
             Preset::Koharu => {
                 c.name = "Koharu".into();
                 c.height = 1.60;
-                c.head = 0.96;
-                c.shoulders = 0.93;
-                c.waist = 0.87;
+                c.head = 0.85;
+                c.shoulders = 0.88;
+                c.waist = 0.80;
                 c.hips = 1.01;
                 c.legs = 1.08;
-                c.jaw = 0.90;
-                c.eyes = 1.03;
+                c.jaw = 0.87;
+                c.eyes = 0.95;
                 c.eye_spacing = 0.99;
                 c.smile = 0.51;
                 c.hair = Hair::PetalBob;
                 c.outfit = Outfit::BlouseSkirt;
                 c.face_style = FaceStyle::Almond;
-                [0xf7c2a3, 0xa45c3e, 0xc18230, 0x5e8181, 0x34364e, 0xf4cc80]
+                [0xffcdb0, 0xb37354, 0xc78a36, 0x7b9393, 0x414252, 0xf4cc80]
             }
         };
         [

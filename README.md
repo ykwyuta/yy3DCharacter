@@ -29,6 +29,8 @@ GUI は Windows 10（1703）以降が対象です。CLI と stdio MCP は Window
 
 オリジナルの設定画をもとに、片側の金色のヘアピン、赤茶のボブ、アーモンド形の目、丸襟のブラウスと紺のプリーツスカートを3Dで再現したプリセットです。GUI の **Koharu**、CLI の `new koharu`、MCP の `create_character` に `{"preset":"koharu"}` を指定して作成できます。髪型・衣装・目の形は他のプリセットでも選べます。
 
+正面・横・背面の設定画を基準に体の比率と衣装の輪郭を調整しています。ブラウスの明暗はイラストから採取し、配色を編集できる頂点カラーとして GLB に含めています。スタジオのプレビューには輪郭線を加えています。
+
 [全身イラスト](docs/koharu/concept.png) · [9方向の設定画](docs/koharu/turnaround.png) · [3Dプレビュー](docs/koharu/preview.png) · [編集用プロジェクト](docs/koharu/koharu.yychar) · [画像生成プロンプト](docs/koharu/prompts.md)
 
 ### Blender に読み込む

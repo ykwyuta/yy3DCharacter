@@ -1,6 +1,6 @@
 use crate::{
     mesh::{Mesh, Vec3},
-    model::Result,
+    model::{Result, srgb_to_linear},
 };
 use serde_json::{Value, json};
 use std::io::Write;
@@ -52,8 +52,13 @@ pub fn encode(mesh: &Mesh, name: &str) -> Result<Vec<u8>> {
                 .copied()
                 .flat_map(u32::to_le_bytes),
         );
+        let mut attributes = json!({"POSITION": positions, "NORMAL": normals, "JOINTS_0": joints, "WEIGHTS_0": weights});
+        if surface.vertices.iter().any(|v| v.tone < 1.0) {
+            let tones = surface.vertices.iter().map(|v| [srgb_to_linear(v.tone); 3]);
+            attributes["COLOR_0"] = json!(buffer.vertex_floats(tones, "VEC3"));
+        }
         primitives.push(json!({
-            "attributes": {"POSITION": positions, "NORMAL": normals, "JOINTS_0": joints, "WEIGHTS_0": weights},
+            "attributes": attributes,
             "indices": indices, "material": materials.len(),
         }));
         let [r, g, b] = surface.color.linear();

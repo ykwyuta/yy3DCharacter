@@ -147,6 +147,14 @@ fn creates_edits_previews_and_exports_over_stdio() {
         assert!(materials.iter().any(|material| material["name"] == name));
     }
     for part in scene["meshes"][0]["primitives"].as_array().unwrap() {
+        let material = &materials[part["material"].as_u64().unwrap() as usize];
+        if matches!(
+            material["name"].as_str(),
+            Some("Clothing" | "Pleated skirt" | "Hair")
+        ) {
+            let color = part["attributes"]["COLOR_0"].as_u64().unwrap() as usize;
+            assert_eq!(scene["accessors"][color]["type"], "VEC3");
+        }
         assert!(part["attributes"]["JOINTS_0"].is_u64());
         assert!(part["attributes"]["WEIGHTS_0"].is_u64());
     }

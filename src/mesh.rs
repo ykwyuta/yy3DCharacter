@@ -72,6 +72,7 @@ pub struct Vertex {
     pub position: Vec3,
     pub normal: Vec3,
     pub bind: Bind,
+    pub tone: f32,
 }
 
 pub struct Surface {
@@ -90,6 +91,7 @@ pub struct Joint {
 pub struct Mesh {
     pub surfaces: Vec<Surface>,
     pub joints: Vec<Joint>,
+    pub illustrated: bool,
 }
 
 const SKIN: usize = 0;
@@ -125,6 +127,7 @@ fn tinted(color: Color, tints: [i16; 3]) -> Color {
 
 impl Mesh {
     pub fn build(c: &Character) -> Self {
+        let blouse_skirt = c.outfit == Outfit::BlouseSkirt;
         let mut mesh = Self {
             surfaces: [
                 ("Skin", c.skin),
@@ -154,15 +157,18 @@ impl Mesh {
             })
             .into(),
             joints: Vec::new(),
+            illustrated: blouse_skirt,
         };
 
         let hip_y = 0.76 * c.legs;
-        let shoulder_y = hip_y + (1.22 - hip_y) * 0.98;
-        let shoulder_x = 0.176 * c.shoulders;
-        let hip_x = 0.082 * c.hips;
-        let waist = 0.130 * c.waist;
+        let shoulder_y = hip_y + (if blouse_skirt { 1.327 } else { 1.22 } - hip_y) * 0.98;
+        let shoulder_x = if blouse_skirt { 0.145 } else { 0.176 } * c.shoulders;
+        let hip_x = if blouse_skirt { 0.070 } else { 0.082 } * c.hips;
+        let waist = if blouse_skirt { 0.109 } else { 0.130 } * c.waist;
         let hip = 0.153 * c.hips;
-        let head_base = 1.293;
+        let head_base = if blouse_skirt { 1.361 } else { 1.293 };
+        let chest_y = if blouse_skirt { 1.187 } else { 1.10 };
+        let neck_y = if blouse_skirt { 1.335 } else { 1.255 };
         mesh.joints = vec![
             Joint {
                 name: "Hips",
@@ -177,12 +183,12 @@ impl Mesh {
             Joint {
                 name: "Chest",
                 parent: Some(SPINE),
-                center: Vec3(0.0, 1.10, 0.0),
+                center: Vec3(0.0, chest_y, 0.0),
             },
             Joint {
                 name: "Neck",
                 parent: Some(CHEST),
-                center: Vec3(0.0, 1.255, 0.0),
+                center: Vec3(0.0, neck_y, 0.0),
             },
             Joint {
                 name: "Head",
@@ -190,17 +196,25 @@ impl Mesh {
                 center: Vec3(0.0, head_base, 0.0),
             },
         ];
-        let blouse_skirt = c.outfit == Outfit::BlouseSkirt;
-        let (knee_width, ankle_width) = if blouse_skirt {
-            (0.005, 0.011)
+        let (knee_width, ankle_width, knee_height) = if blouse_skirt {
+            (0.002, -0.004, 0.59)
         } else {
-            (0.018, 0.028)
+            (0.018, 0.028, 0.55)
         };
         for (side, s) in [("L", 1.0), ("R", -1.0)] {
             let arm_id = mesh.joints.len() as u16;
             let shoulder = Vec3(s * shoulder_x, shoulder_y - 0.024, 0.0);
-            let elbow = Vec3(s * (shoulder_x + 0.123), 0.966, 0.003);
-            let wrist = Vec3(s * (shoulder_x + 0.197), 0.772, 0.023);
+            let (elbow, wrist) = if blouse_skirt {
+                (
+                    Vec3(s * (shoulder_x + 0.066), 1.083, 0.022),
+                    Vec3(s * (shoulder_x + 0.216), 0.807, 0.043),
+                )
+            } else {
+                (
+                    Vec3(s * (shoulder_x + 0.123), 0.966, 0.003),
+                    Vec3(s * (shoulder_x + 0.197), 0.772, 0.023),
+                )
+            };
             let names = if side == "L" {
                 [
                     "UpperArm.L",
@@ -221,8 +235,12 @@ impl Mesh {
                 ]
             };
             let leg_id = arm_id + 3;
-            let upper = Vec3(s * hip_x, hip_y, 0.0);
-            let knee = Vec3(s * (hip_x + knee_width), hip_y * 0.55, 0.016);
+            let upper = Vec3(s * hip_x, hip_y, if blouse_skirt { 0.017 } else { 0.0 });
+            let knee = Vec3(
+                s * (hip_x + knee_width),
+                hip_y * knee_height,
+                if blouse_skirt { 0.030 } else { 0.016 },
+            );
             let ankle = Vec3(s * (hip_x + ankle_width), 0.12, 0.0);
             mesh.joints.extend([
                 Joint {
@@ -270,14 +288,20 @@ impl Mesh {
         } else {
             mesh.standard_clothes(c, hip_y, hip, waist, chest, shoulder_y);
         }
-        mesh.profile(
-            SKIN,
-            &[
+        let neck = if blouse_skirt {
+            [
+                (1.274, 0.049, 0.047, CHEST),
+                (neck_y, 0.038, 0.043, NECK),
+                (head_base + 0.038, 0.045, 0.044, NECK),
+            ]
+        } else {
+            [
                 (1.193, 0.057, 0.052, CHEST),
                 (1.252, 0.049, 0.049, NECK),
                 (head_base + 0.035, 0.055, 0.049, NECK),
-            ],
-        );
+            ]
+        };
+        mesh.profile(SKIN, &neck);
         mesh.face(c, head_base);
         let sole = Vec3::Y * 0.005;
         let scale = c.height / (head_base + 0.319 * c.head - sole.1);
@@ -430,7 +454,7 @@ impl Mesh {
         };
         let mut sleeve = vec![Ring::new(cuff, 0.041, 0.039, cuff_bind)];
         if blouse {
-            sleeve.push(Ring::new(elbow + upper * 0.21, 0.055, 0.053, Bind::one(id)));
+            sleeve.push(Ring::new(elbow + upper * 0.21, 0.048, 0.050, Bind::one(id)));
         } else if !short {
             sleeve.extend([
                 Ring::new(wrist + fore * 0.47, 0.044, 0.043, Bind::one(id + 1)),
@@ -450,29 +474,35 @@ impl Mesh {
         }
         sleeve.push(Ring::new(
             shoulder - upper * 0.32,
-            0.058,
-            0.056,
+            if blouse { 0.052 } else { 0.058 },
+            if blouse { 0.052 } else { 0.056 },
             Bind::one(id),
         ));
         if blouse {
             sleeve.extend([
                 Ring::new(
                     shoulder - upper * 0.09,
-                    0.058,
-                    0.059,
+                    0.046,
+                    0.054,
                     Bind::blend(id, CHEST, 0.20),
                 ),
                 Ring::new(
                     shoulder + Vec3(-side * 0.020, 0.009, 0.0),
-                    0.046,
-                    0.052,
+                    0.042,
+                    0.055,
                     Bind::blend(id, CHEST, 0.46),
                 ),
                 Ring::new(
-                    shoulder + Vec3(-side * 0.057, 0.012, 0.0),
-                    0.023,
+                    shoulder + Vec3(-side * 0.049, 0.014, 0.0),
+                    0.031,
                     0.035,
                     Bind::blend(id, CHEST, 0.73),
+                ),
+                Ring::new(
+                    shoulder + Vec3(-side * 0.065, 0.019, 0.0),
+                    0.016,
+                    0.022,
+                    Bind::blend(id, CHEST, 0.86),
                 ),
             ]);
         } else {
@@ -618,7 +648,9 @@ impl Mesh {
 
     fn face(&mut self, c: &Character, base: f32) {
         let h = c.head;
-        let at = |x: f32, y: f32, z: f32| Vec3(x * h, base + y * h, z * h);
+        let almond = c.face_style == FaceStyle::Almond;
+        let width = if almond { 0.93 } else { 1.0 };
+        let at = |x: f32, y: f32, z: f32| Vec3(x * h * width, base + y * h, z * h);
         let profile = [
             (0.014, 0.025 * c.jaw, 0.025, 0.027),
             (0.027, 0.056 * c.jaw, 0.060, 0.021),
@@ -635,7 +667,7 @@ impl Mesh {
         self.tube(
             SKIN,
             &profile.map(|(y, x, z, center)| {
-                Ring::new(at(0.0, y, center), x * h, z * h, Bind::one(HEAD))
+                Ring::new(at(0.0, y, center), x * h * width, z * h, Bind::one(HEAD))
             }),
             Vec3::Y,
             48,
@@ -742,7 +774,6 @@ impl Mesh {
                     .collect::<Vec<_>>(),
             );
         }
-        let almond = c.face_style == FaceStyle::Almond;
         self.ellipsoid(
             SKIN,
             at(0.0, 0.115, if almond { 0.121 } else { 0.124 }),
@@ -773,12 +804,12 @@ impl Mesh {
                 })
                 .collect::<Vec<_>>(),
         );
-        self.hair(c.hair, base, h);
+        self.hair(c.hair, base, h, width);
     }
 
-    fn hair(&mut self, style: Hair, base: f32, h: f32) {
+    fn hair(&mut self, style: Hair, base: f32, h: f32, width: f32) {
         if style == Hair::PetalBob {
-            self.petal_bob(base, h);
+            self.petal_bob(base, h, width);
             return;
         }
         let at = |x: f32, y: f32, z: f32| Vec3(x * h, base + y * h, z * h);
@@ -1008,6 +1039,7 @@ impl Surface {
             position,
             normal: Vec3::default(),
             bind,
+            tone: 1.0,
         });
     }
 
