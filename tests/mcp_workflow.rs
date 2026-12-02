@@ -85,9 +85,10 @@ fn creates_edits_previews_and_exports_over_stdio() {
     let listed = client.request("tools/list", json!({}));
     assert_eq!(listed["result"]["tools"].as_array().unwrap().len(), 7);
 
-    let created = client.tool("create_character", json!({"preset":"solstice"}));
+    let created = client.tool("create_character", json!({"preset":"koharu"}));
     let character = &created["structuredContent"]["character"];
-    assert_eq!(character["hair"], "buns");
+    assert_eq!(character["hair"], "petal_bob");
+    assert_eq!(character["face_style"], "almond");
     let invalid = client.tool(
         "update_character",
         json!({"character":character,"changes":{"height":999}}),
@@ -96,12 +97,12 @@ fn creates_edits_previews_and_exports_over_stdio() {
     let edit = client.tool(
         "update_character",
         json!({
-            "character":character,"changes":{"name":"アトリエ","hair":"long","eye_color":"#D687AF"}
+        "character":character,"changes":{"name":"こはる","eye_color":"#D687AF"}
         }),
     );
     let character = &edit["structuredContent"]["character"];
-    assert_eq!(character["name"], "アトリエ");
-    assert_eq!(character["outfit"], "tunic");
+    assert_eq!(character["name"], "こはる");
+    assert_eq!(character["outfit"], "blouse_skirt");
     assert_eq!(character["eye_color"], "#D687AF");
 
     let payload = json!({"character":character,"filename":"avatar.yychar"});
@@ -140,7 +141,11 @@ fn creates_edits_previews_and_exports_over_stdio() {
     let json_len = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
     let scene: Value = serde_json::from_slice(&glb[20..20 + json_len]).unwrap();
     assert_eq!(scene["skins"][0]["joints"].as_array().unwrap().len(), 17);
-    assert_eq!(scene["meshes"][0]["name"], "アトリエ");
+    assert_eq!(scene["meshes"][0]["name"], "こはる");
+    let materials = scene["materials"].as_array().unwrap();
+    for name in ["Pleated skirt", "Ivory fabric", "Mary Jane leather"] {
+        assert!(materials.iter().any(|material| material["name"] == name));
+    }
     for part in scene["meshes"][0]["primitives"].as_array().unwrap() {
         assert!(part["attributes"]["JOINTS_0"].is_u64());
         assert!(part["attributes"]["WEIGHTS_0"].is_u64());
@@ -163,7 +168,27 @@ fn negotiates_legacy_stdio_clients() {
                 .as_array()
                 .unwrap()
                 .len(),
-            4
+            5
         );
     }
+}
+
+#[test]
+fn reads_projects_saved_before_face_styles_were_added() {
+    let workspace = tempfile::tempdir().unwrap();
+    let mut client = Client::start(workspace.path(), true);
+    let created = client.tool("create_character", json!({"preset":"atelier"}));
+    let mut character = created["structuredContent"]["character"].clone();
+    character.as_object_mut().unwrap().remove("face_style");
+    let path = workspace.path().join("old.yychar");
+    fs::write(
+        &path,
+        json!({"version":1,"character":character}).to_string(),
+    )
+    .unwrap();
+    let read = client.tool("read_project", json!({"filename":"old.yychar"}));
+    assert_eq!(
+        read["structuredContent"]["character"]["face_style"],
+        "classic"
+    );
 }

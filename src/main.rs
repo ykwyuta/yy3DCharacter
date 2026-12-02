@@ -24,7 +24,6 @@ const HELP: &str = "yy3DCharacter
   yy3dcharacter preview PROJECT.yychar IMAGE.png Render a studio preview
   yy3dcharacter mcp [WORKSPACE]                  Serve MCP over stdio
 
-Presets: atelier, courier, solstice, harbor
 Append --force to new, export or preview to replace an existing file.";
 
 fn main() -> std::process::ExitCode {
@@ -50,6 +49,7 @@ fn run(mut args: Vec<OsString>) -> Result<()> {
         (Some("studio"), [_, project]) => open_studio(Some(PathBuf::from(project))),
         (Some("--help" | "-h"), [_]) => {
             println!("{HELP}");
+            println!("Presets: {}", preset_ids());
             Ok(())
         }
         (Some("--version" | "-V"), [_]) => {
@@ -62,7 +62,7 @@ fn run(mut args: Vec<OsString>) -> Result<()> {
             let preset = Preset::ALL
                 .iter()
                 .find(|item| item.key() == preset)
-                .ok_or("Unknown preset. Choose atelier, courier, solstice or harbor.")?;
+                .ok_or_else(|| format!("Unknown preset. Choose {}.", preset_ids()))?;
             model::save(
                 Path::new(output),
                 &Character::from_preset(*preset),
@@ -91,6 +91,14 @@ fn run(mut args: Vec<OsString>) -> Result<()> {
         }
         _ => Err("Invalid arguments. Run yy3dcharacter --help for usage.".into()),
     }
+}
+
+fn preset_ids() -> String {
+    Preset::ALL
+        .iter()
+        .map(|preset| preset.key())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn open_studio(path: Option<PathBuf>) -> Result<()> {

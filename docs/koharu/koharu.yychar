@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "character": {
+    "name": "Koharu",
+    "height": 1.6,
+    "head": 0.96,
+    "shoulders": 0.93,
+    "waist": 0.87,
+    "hips": 1.01,
+    "legs": 1.08,
+    "jaw": 0.9,
+    "eyes": 1.03,
+    "eye_spacing": 0.99,
+    "smile": 0.51,
+    "hair": "petal_bob",
+    "outfit": "blouse_skirt",
+    "face_style": "almond",
+    "skin": "#F7C2A3",
+    "hair_color": "#A45C3E",
+    "eye_color": "#C18230",
+    "top_color": "#5E8181",
+    "bottom_color": "#34364E",
+    "accent_color": "#F4CC80"
+  }
+}

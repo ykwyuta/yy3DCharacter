@@ -332,6 +332,7 @@ fn tools() -> Vec<Value> {
             .as_object()
             .unwrap()
             .keys()
+            .filter(|key| *key != "face_style")
             .collect::<Vec<_>>()
     );
     let filename = |ext: &str| {
@@ -354,7 +355,7 @@ fn tools() -> Vec<Value> {
     vec![
         tool(
             "list_presets",
-            "List the four built-in designs and their character parameters.",
+            "List built-in designs and their character parameters.",
             json!({}),
             &[],
             false,

@@ -4,7 +4,7 @@ mod layout;
 use crate::{
     export,
     mesh::Mesh,
-    model::{self, Character, Color, Field, Hair, Outfit, Preset, Result, Swatch},
+    model::{self, Character, Color, FaceStyle, Field, Hair, Outfit, Preset, Result, Swatch},
     preview::{self, Camera, Frame},
 };
 use canvas::{Area, Canvas, make_font, scaled, wide};
@@ -53,6 +53,7 @@ enum Action {
     Preset(Preset),
     Tab(Tab),
     Slider(Field),
+    FaceStyle(FaceStyle),
     Hair(Hair),
     Outfit(Outfit),
     Color(Swatch),
@@ -573,6 +574,7 @@ fn activate(hwnd: HWND, action: Action, area: Area) {
                     }
                 }
                 Action::Hair(hair) => s.edit_character(|c| c.hair = hair),
+                Action::FaceStyle(style) => s.edit_character(|c| c.face_style = style),
                 Action::Outfit(outfit) => s.edit_character(|c| c.outfit = outfit),
                 Action::Front | Action::Angle | Action::Side | Action::Portrait => {
                     s.camera = match action {

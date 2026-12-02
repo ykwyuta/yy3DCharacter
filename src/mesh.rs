@@ -1,4 +1,6 @@
-use crate::model::{Character, Color, Hair, Outfit};
+mod anime;
+
+use crate::model::{Character, Color, FaceStyle, Hair, Outfit};
 use std::{
     f32::consts::TAU,
     ops::{Add, Mul, Sub},
@@ -104,6 +106,10 @@ const INK: usize = 10;
 const LIP: usize = 11;
 const BLUSH: usize = 12;
 const SHINE: usize = 13;
+const IVORY: usize = 14;
+const LEATHER: usize = 15;
+const LEATHER_SOLE: usize = 16;
+const SKIRT: usize = 17;
 
 const PELVIS: u16 = 0;
 const SPINE: u16 = 1;
@@ -135,6 +141,10 @@ impl Mesh {
                 ("Lips", tinted(c.skin, [-52, -83, -63])),
                 ("Blush", tinted(c.skin, [8, -32, -22])),
                 ("Catchlight", Color::hex(0xffffff)),
+                ("Ivory fabric", Color::hex(0xf1ddc4)),
+                ("Mary Jane leather", Color::hex(0x604035)),
+                ("Mary Jane sole", Color::hex(0x3a2927)),
+                ("Pleated skirt", c.bottom_color),
             ]
             .map(|(name, color)| Surface {
                 name,
@@ -180,6 +190,12 @@ impl Mesh {
                 center: Vec3(0.0, head_base, 0.0),
             },
         ];
+        let blouse_skirt = c.outfit == Outfit::BlouseSkirt;
+        let (knee_width, ankle_width) = if blouse_skirt {
+            (0.005, 0.011)
+        } else {
+            (0.018, 0.028)
+        };
         for (side, s) in [("L", 1.0), ("R", -1.0)] {
             let arm_id = mesh.joints.len() as u16;
             let shoulder = Vec3(s * shoulder_x, shoulder_y - 0.024, 0.0);
@@ -206,8 +222,8 @@ impl Mesh {
             };
             let leg_id = arm_id + 3;
             let upper = Vec3(s * hip_x, hip_y, 0.0);
-            let knee = Vec3(s * (hip_x + 0.018), hip_y * 0.55, 0.016);
-            let ankle = Vec3(s * (hip_x + 0.028), 0.12, 0.0);
+            let knee = Vec3(s * (hip_x + knee_width), hip_y * 0.55, 0.016);
+            let ankle = Vec3(s * (hip_x + ankle_width), 0.12, 0.0);
             mesh.joints.extend([
                 Joint {
                     name: names[0],
@@ -241,45 +257,19 @@ impl Mesh {
                 },
             ]);
             mesh.arm(c, arm_id, shoulder, elbow, wrist, s);
-            mesh.leg(leg_id, upper, knee, ankle);
+            if blouse_skirt {
+                mesh.sock_leg(leg_id, upper, knee, ankle, s);
+            } else {
+                mesh.leg(leg_id, upper, knee, ankle);
+            }
         }
 
-        let (lower, hem_x, hem_z) = if c.outfit == Outfit::Tunic {
-            // The tunic falls over both thighs, including the widest hip setting.
-            (hip_y - 0.085, hip * 1.33, 0.137)
-        } else {
-            (hip_y + 0.042, hip * 1.03, 0.100)
-        };
         let chest = shoulder_x * 1.03;
-        mesh.profile(
-            BOTTOM,
-            &[
-                (hip_y - 0.100, 0.096 * c.hips, 0.068, PELVIS),
-                (hip_y - 0.068, hip * 0.87, 0.088, PELVIS),
-                (hip_y + 0.010, hip, 0.099, PELVIS),
-                (hip_y + 0.105, waist, 0.085, PELVIS),
-            ],
-        );
-        mesh.profile(
-            TOP,
-            &[
-                (lower, hem_x, hem_z, PELVIS),
-                (lower + 0.035, hem_x, hem_z, PELVIS),
-                (hip_y + 0.107, waist, 0.089, SPINE),
-                (1.015, waist + 0.008, 0.092, SPINE),
-                (1.117, chest * 0.98, 0.103, CHEST),
-                (shoulder_y - 0.038, chest, 0.092, CHEST),
-                (shoulder_y + 0.005, chest * 0.84, 0.069, CHEST),
-                (shoulder_y + 0.017, 0.067, 0.063, CHEST),
-            ],
-        );
-        mesh.profile(
-            TOP_DARK,
-            &[
-                (lower - 0.011, hem_x * 1.005, hem_z + 0.003, PELVIS),
-                (lower + 0.023, hem_x * 1.013, hem_z + 0.006, PELVIS),
-            ],
-        );
+        if blouse_skirt {
+            mesh.blouse_skirt(hip_y, hip, waist, chest, shoulder_y);
+        } else {
+            mesh.standard_clothes(c, hip_y, hip, waist, chest, shoulder_y);
+        }
         mesh.profile(
             SKIN,
             &[
@@ -288,78 +278,6 @@ impl Mesh {
                 (head_base + 0.035, 0.055, 0.049, NECK),
             ],
         );
-
-        match c.outfit {
-            Outfit::Jacket => {
-                mesh.profile(
-                    TOP_DARK,
-                    &[(1.211, 0.073, 0.066, CHEST), (1.246, 0.061, 0.060, CHEST)],
-                );
-                mesh.line(
-                    ACCENT,
-                    &[
-                        (Vec3(0.0, lower + 0.018, 0.108), 0.004, PELVIS),
-                        (Vec3(0.0, hip_y + 0.107, 0.094), 0.004, SPINE),
-                        (Vec3(0.0, 1.015, 0.098), 0.004, SPINE),
-                        (Vec3(0.0, 1.116, 0.110), 0.004, CHEST),
-                        (Vec3(0.0, 1.170, 0.101), 0.004, CHEST),
-                        (Vec3(0.0, 1.232, 0.066), 0.004, CHEST),
-                    ],
-                );
-                mesh.ellipsoid(
-                    ACCENT,
-                    Vec3(0.0, 1.210, 0.085),
-                    Vec3(0.009, 0.016, 0.007),
-                    Vec3::Y,
-                    CHEST,
-                );
-                for s in [-1.0, 1.0] {
-                    mesh.line(
-                        TOP_DARK,
-                        &[
-                            (Vec3(s * waist * 0.39, 0.995, 0.093), 0.006, SPINE),
-                            (Vec3(s * waist * 0.75, 1.031, 0.075), 0.006, SPINE),
-                        ],
-                    );
-                }
-            }
-            Outfit::Tunic => {
-                mesh.profile(
-                    ACCENT,
-                    &[
-                        (hip_y + 0.081, waist + 0.019, 0.100, SPINE),
-                        (hip_y + 0.111, waist + 0.005, 0.094, SPINE),
-                    ],
-                );
-                mesh.ellipsoid(
-                    TOP_DARK,
-                    Vec3(0.0, hip_y + 0.095, 0.101),
-                    Vec3(0.035, 0.013, 0.010),
-                    Vec3::Y,
-                    SPINE,
-                );
-                mesh.ellipsoid(
-                    ACCENT,
-                    Vec3(0.0, 1.144, 0.103),
-                    Vec3(0.022, 0.029, 0.008),
-                    Vec3::Y,
-                    CHEST,
-                );
-            }
-            Outfit::Sport => {
-                for y in [1.067, 1.091] {
-                    mesh.line(
-                        ACCENT,
-                        &(0..=8)
-                            .map(|i| {
-                                let x = chest * 0.080 * (i as f32 - 4.0);
-                                (Vec3(x, y + 0.18 * x, 0.104 - 0.19 * x.abs()), 0.007, CHEST)
-                            })
-                            .collect::<Vec<_>>(),
-                    );
-                }
-            }
-        }
         mesh.face(c, head_base);
         let sole = Vec3::Y * 0.005;
         let scale = c.height / (head_base + 0.319 * c.head - sole.1);
@@ -374,23 +292,146 @@ impl Mesh {
         mesh
     }
 
+    fn standard_clothes(
+        &mut self,
+        c: &Character,
+        hip_y: f32,
+        hip: f32,
+        waist: f32,
+        chest: f32,
+        shoulder_y: f32,
+    ) {
+        let (lower, hem_x, hem_z) = if c.outfit == Outfit::Tunic {
+            // The tunic falls over both thighs, including the widest hip setting.
+            (hip_y - 0.085, hip * 1.33, 0.137)
+        } else {
+            (hip_y + 0.042, hip * 1.03, 0.100)
+        };
+        self.profile(
+            BOTTOM,
+            &[
+                (hip_y - 0.100, 0.096 * c.hips, 0.068, PELVIS),
+                (hip_y - 0.068, hip * 0.87, 0.088, PELVIS),
+                (hip_y + 0.010, hip, 0.099, PELVIS),
+                (hip_y + 0.105, waist, 0.085, PELVIS),
+            ],
+        );
+        self.profile(
+            TOP,
+            &[
+                (lower, hem_x, hem_z, PELVIS),
+                (lower + 0.035, hem_x, hem_z, PELVIS),
+                (hip_y + 0.107, waist, 0.089, SPINE),
+                (1.015, waist + 0.008, 0.092, SPINE),
+                (1.117, chest * 0.98, 0.103, CHEST),
+                (shoulder_y - 0.038, chest, 0.092, CHEST),
+                (shoulder_y + 0.005, chest * 0.84, 0.069, CHEST),
+                (shoulder_y + 0.017, 0.067, 0.063, CHEST),
+            ],
+        );
+        self.profile(
+            TOP_DARK,
+            &[
+                (lower - 0.011, hem_x * 1.005, hem_z + 0.003, PELVIS),
+                (lower + 0.023, hem_x * 1.013, hem_z + 0.006, PELVIS),
+            ],
+        );
+        match c.outfit {
+            Outfit::Jacket => {
+                self.profile(
+                    TOP_DARK,
+                    &[(1.211, 0.073, 0.066, CHEST), (1.246, 0.061, 0.060, CHEST)],
+                );
+                self.line(
+                    ACCENT,
+                    &[
+                        (Vec3(0.0, lower + 0.018, 0.108), 0.004, PELVIS),
+                        (Vec3(0.0, hip_y + 0.107, 0.094), 0.004, SPINE),
+                        (Vec3(0.0, 1.015, 0.098), 0.004, SPINE),
+                        (Vec3(0.0, 1.116, 0.110), 0.004, CHEST),
+                        (Vec3(0.0, 1.170, 0.101), 0.004, CHEST),
+                        (Vec3(0.0, 1.232, 0.066), 0.004, CHEST),
+                    ],
+                );
+                self.ellipsoid(
+                    ACCENT,
+                    Vec3(0.0, 1.210, 0.085),
+                    Vec3(0.009, 0.016, 0.007),
+                    Vec3::Y,
+                    CHEST,
+                );
+                for s in [-1.0, 1.0] {
+                    self.line(
+                        TOP_DARK,
+                        &[
+                            (Vec3(s * waist * 0.39, 0.995, 0.093), 0.006, SPINE),
+                            (Vec3(s * waist * 0.75, 1.031, 0.075), 0.006, SPINE),
+                        ],
+                    );
+                }
+            }
+            Outfit::Tunic => {
+                self.profile(
+                    ACCENT,
+                    &[
+                        (hip_y + 0.081, waist + 0.019, 0.100, SPINE),
+                        (hip_y + 0.111, waist + 0.005, 0.094, SPINE),
+                    ],
+                );
+                self.ellipsoid(
+                    TOP_DARK,
+                    Vec3(0.0, hip_y + 0.095, 0.101),
+                    Vec3(0.035, 0.013, 0.010),
+                    Vec3::Y,
+                    SPINE,
+                );
+                self.ellipsoid(
+                    ACCENT,
+                    Vec3(0.0, 1.144, 0.103),
+                    Vec3(0.022, 0.029, 0.008),
+                    Vec3::Y,
+                    CHEST,
+                );
+            }
+            Outfit::Sport => {
+                for y in [1.067, 1.091] {
+                    self.line(
+                        ACCENT,
+                        &(0..=8)
+                            .map(|i| {
+                                let x = chest * 0.080 * (i as f32 - 4.0);
+                                (Vec3(x, y + 0.18 * x, 0.104 - 0.19 * x.abs()), 0.007, CHEST)
+                            })
+                            .collect::<Vec<_>>(),
+                    );
+                }
+            }
+            Outfit::BlouseSkirt => unreachable!("Blouse and skirt have their own geometry"),
+        }
+    }
+
     fn arm(&mut self, c: &Character, id: u16, shoulder: Vec3, elbow: Vec3, wrist: Vec3, side: f32) {
         let arm = shoulder - wrist;
         let upper = shoulder - elbow;
         let fore = elbow - wrist;
         let short = c.outfit == Outfit::Sport;
-        let cuff = if short {
+        let blouse = c.outfit == Outfit::BlouseSkirt;
+        let cuff = if blouse {
+            elbow + upper * 0.065
+        } else if short {
             elbow + upper * 0.45
         } else {
             wrist + fore * 0.13
         };
-        let mut sleeve = vec![Ring::new(
-            cuff,
-            0.041,
-            0.039,
-            Bind::one(if short { id } else { id + 1 }),
-        )];
-        if !short {
+        let cuff_bind = if blouse {
+            Bind::blend(id, id + 1, 0.35)
+        } else {
+            Bind::one(if short { id } else { id + 1 })
+        };
+        let mut sleeve = vec![Ring::new(cuff, 0.041, 0.039, cuff_bind)];
+        if blouse {
+            sleeve.push(Ring::new(elbow + upper * 0.21, 0.055, 0.053, Bind::one(id)));
+        } else if !short {
             sleeve.extend([
                 Ring::new(wrist + fore * 0.47, 0.044, 0.043, Bind::one(id + 1)),
                 Ring::new(
@@ -407,52 +448,97 @@ impl Mesh {
                 ),
             ]);
         }
-        sleeve.extend([
-            Ring::new(shoulder - upper * 0.32, 0.058, 0.056, Bind::one(id)),
-            Ring::new(shoulder, 0.065, 0.065, Bind::blend(id, CHEST, 0.20)),
-            Ring::new(
-                shoulder + upper * 0.16,
-                0.050,
-                0.050,
-                Bind::blend(id, CHEST, 0.4),
-            ),
-        ]);
+        sleeve.push(Ring::new(
+            shoulder - upper * 0.32,
+            0.058,
+            0.056,
+            Bind::one(id),
+        ));
+        if blouse {
+            sleeve.extend([
+                Ring::new(
+                    shoulder - upper * 0.09,
+                    0.058,
+                    0.059,
+                    Bind::blend(id, CHEST, 0.20),
+                ),
+                Ring::new(
+                    shoulder + Vec3(-side * 0.020, 0.009, 0.0),
+                    0.046,
+                    0.052,
+                    Bind::blend(id, CHEST, 0.46),
+                ),
+                Ring::new(
+                    shoulder + Vec3(-side * 0.057, 0.012, 0.0),
+                    0.023,
+                    0.035,
+                    Bind::blend(id, CHEST, 0.73),
+                ),
+            ]);
+        } else {
+            sleeve.extend([
+                Ring::new(shoulder, 0.065, 0.065, Bind::blend(id, CHEST, 0.20)),
+                Ring::new(
+                    shoulder + upper * 0.16,
+                    0.050,
+                    0.050,
+                    Bind::blend(id, CHEST, 0.4),
+                ),
+            ]);
+        }
         self.tube(TOP, &sleeve, arm, 20);
-        let joint = if short { id } else { id + 1 };
         self.tube(
-            TOP_DARK,
+            if blouse { IVORY } else { TOP_DARK },
             &[
-                Ring::new(cuff - arm.unit() * 0.012, 0.040, 0.039, Bind::one(joint)),
-                Ring::new(cuff + arm.unit() * 0.012, 0.046, 0.041, Bind::one(joint)),
+                Ring::new(cuff - arm.unit() * 0.012, 0.040, 0.039, cuff_bind),
+                Ring::new(cuff + arm.unit() * 0.012, 0.046, 0.041, cuff_bind),
             ],
             arm,
             20,
         );
-        self.tube(
-            SKIN,
-            &[
-                Ring::new(wrist, 0.029, 0.027, Bind::blend(id + 1, id + 2, 0.42)),
-                Ring::new(elbow - fore * 0.56, 0.035, 0.034, Bind::one(id + 1)),
-                Ring::new(elbow, 0.039, 0.037, Bind::blend(id + 1, id, 0.5)),
-                Ring::new(elbow + upper * 0.69, 0.042, 0.042, Bind::one(id)),
-            ],
-            arm,
-            20,
-        );
-        self.ellipsoid(
-            SKIN,
-            wrist - arm.unit() * 0.043,
-            Vec3(0.034, 0.058, 0.024),
-            arm,
-            id + 2,
-        );
-        self.ellipsoid(
-            SKIN,
-            wrist + Vec3(-side * 0.026, -0.037, 0.015),
-            Vec3(0.014, 0.030, 0.018),
-            Vec3(side * 0.4, 1.0, -0.22),
-            id + 2,
-        );
+        let (wrist_x, wrist_z) = if blouse {
+            (0.019, 0.017)
+        } else {
+            (0.029, 0.027)
+        };
+        let mut arm_skin = vec![Ring::new(
+            wrist,
+            wrist_x,
+            wrist_z,
+            Bind::blend(id + 1, id + 2, 0.42),
+        )];
+        if blouse {
+            arm_skin.push(Ring::new(
+                wrist + fore * 0.16,
+                0.021,
+                0.020,
+                Bind::one(id + 1),
+            ));
+        }
+        arm_skin.extend([
+            Ring::new(elbow - fore * 0.56, 0.035, 0.034, Bind::one(id + 1)),
+            Ring::new(elbow, 0.039, 0.037, Bind::blend(id + 1, id, 0.5)),
+            Ring::new(elbow + upper * 0.69, 0.042, 0.042, Bind::one(id)),
+        ]);
+        self.tube(SKIN, &arm_skin, arm, 20);
+        if blouse {
+            self.slim_hand(id + 2, wrist, arm.unit(), side);
+        } else {
+            self.ellipsoid(
+                SKIN,
+                wrist - arm.unit() * 0.043,
+                Vec3(0.034, 0.058, 0.024),
+                arm,
+                id + 2,
+            );
+            self.ellipsoid(
+                SKIN,
+                wrist + Vec3(-side * 0.026, -0.037, 0.015),
+                Vec3(0.014, 0.030, 0.018),
+                Vec3(side * 0.4, 1.0, -0.22),
+                id + 2,
+            );
+        }
     }
 
     fn leg(&mut self, id: u16, upper: Vec3, knee: Vec3, ankle: Vec3) {
@@ -590,6 +676,10 @@ impl Mesh {
                 );
             }
             let x = s * 0.064 * c.eye_spacing;
+            if c.face_style == FaceStyle::Almond {
+                self.almond_eye(c, s, at, front);
+                continue;
+            }
             let z = front(x, 0.150);
             let eye = c.eyes;
             let slope = Vec3(-s * 0.17, 1.0, 0.0);
@@ -652,10 +742,15 @@ impl Mesh {
                     .collect::<Vec<_>>(),
             );
         }
+        let almond = c.face_style == FaceStyle::Almond;
         self.ellipsoid(
             SKIN,
-            at(0.0, 0.115, 0.124),
-            Vec3(0.018, 0.023, 0.020) * h,
+            at(0.0, 0.115, if almond { 0.121 } else { 0.124 }),
+            if almond {
+                Vec3(0.011, 0.016, 0.012)
+            } else {
+                Vec3(0.018, 0.023, 0.020)
+            } * h,
             Vec3(0.0, 1.0, -0.18),
             HEAD,
         );
@@ -664,11 +759,15 @@ impl Mesh {
             &(0..=10)
                 .map(|i| {
                     let t = i as f32 / 5.0 - 1.0;
-                    let x = t * (0.023 + 0.016 * c.smile);
+                    let x = t * if almond {
+                        0.020 + 0.010 * c.smile
+                    } else {
+                        0.023 + 0.016 * c.smile
+                    };
                     let y = 0.070 + 0.016 * c.smile * t * t;
                     (
                         at(x, y, front(x, y) + 0.003),
-                        (0.0017 + 0.0031 * (1.0 - t * t)) * h,
+                        (0.0017 + if almond { 0.0015 } else { 0.0031 } * (1.0 - t * t)) * h,
                         HEAD,
                     )
                 })
@@ -678,10 +777,11 @@ impl Mesh {
     }
 
     fn hair(&mut self, style: Hair, base: f32, h: f32) {
+        if style == Hair::PetalBob {
+            self.petal_bob(base, h);
+            return;
+        }
         let at = |x: f32, y: f32, z: f32| Vec3(x * h, base + y * h, z * h);
-        let shell = &mut self.surfaces[HAIR];
-        let columns = 48;
-        let rings = 13;
         let cap = |theta: f32, t: f32| {
             let (z, x) = theta.sin_cos();
             let front = z.max(0.0).powf(0.55);
@@ -690,12 +790,14 @@ impl Mesh {
                 Hair::Sweep => 1.73,
                 Hair::Bob => 2.15,
                 Hair::Long => 2.22,
+                Hair::PetalBob => unreachable!(),
             };
             let bangs = match style {
                 Hair::Bob => 1.13 + 0.16 * (-x).max(0.0) + 0.07 * (theta * 7.0).sin(),
                 Hair::Sweep => 1.04 + 0.20 * x + 0.035 * (theta * 8.0).sin(),
                 Hair::Buns => 0.88 + 0.08 * (theta * 5.0).sin(),
                 Hair::Long => 0.99 + 0.20 * x + 0.08 * (theta * 4.0).sin(),
+                Hair::PetalBob => unreachable!(),
             };
             let phi = (back + (bangs - back) * front) * t;
             at(
@@ -704,47 +806,7 @@ impl Mesh {
                 -0.017 + 0.157 * phi.sin() * z,
             )
         };
-        let offset = shell.vertices.len() as u32;
-        shell.push(at(0.0, 0.339, -0.017), Bind::one(HEAD));
-        for r in 1..=rings {
-            for col in 0..columns {
-                shell.push(
-                    cap(TAU * col as f32 / columns as f32, r as f32 / rings as f32),
-                    Bind::one(HEAD),
-                );
-            }
-        }
-        for col in 0..columns {
-            let a = offset + 1 + col;
-            let b = offset + 1 + (col + 1) % columns;
-            shell.triangles.push([offset, b, a]);
-            for row in 1..rings {
-                let low_a = a + row * columns;
-                let low_b = b + row * columns;
-                shell.triangles.extend([
-                    [low_a, low_a - columns, low_b],
-                    [low_b, low_a - columns, low_b - columns],
-                ]);
-            }
-        }
-        // Fold the visible rim inward and close the hidden underside of the cap.
-        let rim = offset + 1 + (rings - 1) * columns;
-        let inner = shell.vertices.len() as u32;
-        for col in 0..columns {
-            let p = cap(TAU * col as f32 / columns as f32, 1.0);
-            shell.push(at(0.0, 0.185, -0.017) * 0.08 + p * 0.92, Bind::one(HEAD));
-        }
-        let middle = shell.vertices.len() as u32;
-        shell.push(at(0.0, 0.185, -0.017), Bind::one(HEAD));
-        for col in 0..columns {
-            let next = (col + 1) % columns;
-            shell.triangles.extend([
-                [rim + col, rim + next, inner + col],
-                [inner + col, rim + next, inner + next],
-                [inner + col, inner + next, middle],
-            ]);
-        }
-        shell.finish_normals(offset);
+        self.surfaces[HAIR].hair_shell(cap, at(0.0, 0.185, -0.017));
         for s in [-1.0, 1.0] {
             match style {
                 Hair::Bob => {
@@ -842,6 +904,7 @@ impl Mesh {
                         HEAD,
                     );
                 }
+                Hair::PetalBob => unreachable!(),
             }
         }
         // Raised sections follow the curved fringe and stay part of the head skin.
@@ -850,6 +913,7 @@ impl Mesh {
             Hair::Sweep => &[0.20, 0.60, 1.03, 1.52, 2.10],
             Hair::Buns => &[0.65, 1.14, 1.78, 2.36],
             Hair::Long => &[0.46, 0.87, 1.28, 1.85, 2.44],
+            Hair::PetalBob => unreachable!(),
         };
         for &theta in guides {
             let path = (0..=10)
@@ -945,6 +1009,50 @@ impl Surface {
             normal: Vec3::default(),
             bind,
         });
+    }
+
+    fn hair_shell(&mut self, cap: impl Fn(f32, f32) -> Vec3, inside: Vec3) {
+        const COLUMNS: u32 = 48;
+        const RINGS: u32 = 13;
+        let angle = |column| TAU * column as f32 / COLUMNS as f32;
+        let offset = self.vertices.len() as u32;
+        let bind = Bind::one(HEAD);
+        self.push(cap(0.0, 0.0), bind);
+        for r in 1..=RINGS {
+            for col in 0..COLUMNS {
+                self.push(cap(angle(col), r as f32 / RINGS as f32), bind);
+            }
+        }
+        for col in 0..COLUMNS {
+            let a = offset + 1 + col;
+            let b = offset + 1 + (col + 1) % COLUMNS;
+            self.triangles.push([offset, b, a]);
+            for row in 1..RINGS {
+                let low_a = a + row * COLUMNS;
+                let low_b = b + row * COLUMNS;
+                self.triangles.extend([
+                    [low_a, low_a - COLUMNS, low_b],
+                    [low_b, low_a - COLUMNS, low_b - COLUMNS],
+                ]);
+            }
+        }
+        // Fold the visible rim inward before closing the underside.
+        let rim = offset + 1 + (RINGS - 1) * COLUMNS;
+        let inner = self.vertices.len() as u32;
+        for col in 0..COLUMNS {
+            self.push(inside * 0.08 + cap(angle(col), 1.0) * 0.92, bind);
+        }
+        let middle = self.vertices.len() as u32;
+        self.push(inside, bind);
+        for col in 0..COLUMNS {
+            let next = (col + 1) % COLUMNS;
+            self.triangles.extend([
+                [rim + col, rim + next, inner + col],
+                [inner + col, rim + next, inner + next],
+                [inner + col, inner + next, middle],
+            ]);
+        }
+        self.finish_normals(offset);
     }
 
     fn tube(&mut self, rings: &[Ring], axis: Vec3, sections: u32, start: Vec3, end: Vec3) {

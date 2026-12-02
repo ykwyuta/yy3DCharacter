@@ -59,9 +59,12 @@ impl TryFrom<String> for Color {
 }
 
 macro_rules! choices {
-    ($name:ident { $($value:ident => ($key:literal, $label:literal)),+ $(,)? }) => {
+    ($(#[$enum_attr:meta])* $name:ident {
+        $($(#[$variant_attr:meta])* $value:ident => ($key:literal, $label:literal)),+ $(,)?
+    }) => {
+        $(#[$enum_attr])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-        pub enum $name { $(#[serde(rename = $key)] $value),+ }
+        pub enum $name { $($(#[$variant_attr])* #[serde(rename = $key)] $value),+ }
         impl $name {
             pub const ALL: &'static [Self] = &[$(Self::$value),+];
             pub fn key(self) -> &'static str { match self { $(Self::$value => $key),+ } }
@@ -72,11 +75,16 @@ macro_rules! choices {
 }
 
 choices!(Hair { Bob => ("bob", "Bob"), Sweep => ("swept", "Swept"),
-    Buns => ("buns", "Buns"), Long => ("long", "Long") });
+    Buns => ("buns", "Buns"), Long => ("long", "Long"), PetalBob => ("petal_bob", "Petal Bob") });
 choices!(Outfit { Jacket => ("jacket", "Jacket"), Tunic => ("tunic", "Tunic"),
-    Sport => ("sport", "Sport") });
+    Sport => ("sport", "Sport"), BlouseSkirt => ("blouse_skirt", "Blouse & Skirt") });
+choices!(#[derive(Default)] FaceStyle {
+    #[default]
+    Classic => ("classic", "Classic"),
+    Almond => ("almond", "Almond"),
+});
 choices!(Preset { Atelier => ("atelier", "Atelier"), Courier => ("courier", "Courier"),
-    Solstice => ("solstice", "Solstice"), Harbor => ("harbor", "Harbor") });
+    Solstice => ("solstice", "Solstice"), Harbor => ("harbor", "Harbor"), Koharu => ("koharu", "Koharu") });
 
 #[derive(Clone, Copy, Debug)]
 pub enum Swatch {
@@ -147,6 +155,8 @@ macro_rules! character {
             $(pub $member: f32,)+
             pub hair: Hair,
             pub outfit: Outfit,
+            #[serde(default)]
+            pub face_style: FaceStyle,
             pub skin: Color,
             pub hair_color: Color,
             pub eye_color: Color,
@@ -160,7 +170,7 @@ macro_rules! character {
                 Self {
                     name: "Atelier".into(),
                     $($member: $default,)+
-                    hair: Hair::Bob, outfit: Outfit::Jacket,
+                    hair: Hair::Bob, outfit: Outfit::Jacket, face_style: FaceStyle::Classic,
                     skin: Color::hex(0xf0b49b), hair_color: Color::hex(0x39334d),
                     eye_color: Color::hex(0x8775e2), top_color: Color::hex(0xb3a4ee),
                     bottom_color: Color::hex(0x252d49), accent_color: Color::hex(0xffd2a4),
@@ -233,6 +243,23 @@ impl Character {
                 c.outfit = Outfit::Jacket;
                 [0xf1c5a9, 0xae674a, 0x60a3b4, 0x526792, 0x242b49, 0xbce4df]
             }
+            Preset::Koharu => {
+                c.name = "Koharu".into();
+                c.height = 1.60;
+                c.head = 0.96;
+                c.shoulders = 0.93;
+                c.waist = 0.87;
+                c.hips = 1.01;
+                c.legs = 1.08;
+                c.jaw = 0.90;
+                c.eyes = 1.03;
+                c.eye_spacing = 0.99;
+                c.smile = 0.51;
+                c.hair = Hair::PetalBob;
+                c.outfit = Outfit::BlouseSkirt;
+                c.face_style = FaceStyle::Almond;
+                [0xf7c2a3, 0xa45c3e, 0xc18230, 0x5e8181, 0x34364e, 0xf4cc80]
+            }
         };
         [
             c.skin,
@@ -283,7 +310,8 @@ impl Character {
             "type": "object", "additionalProperties": false, "properties": {
                 "name": {"type":"string","minLength":1,"maxLength":64},
                 "hair": {"type":"string","enum": Hair::ALL.iter().map(|item| item.key()).collect::<Vec<_>>()},
-                "outfit": {"type":"string","enum": Outfit::ALL.iter().map(|item| item.key()).collect::<Vec<_>>()}
+                "outfit": {"type":"string","enum": Outfit::ALL.iter().map(|item| item.key()).collect::<Vec<_>>()},
+                "face_style": {"type":"string","default":"classic","enum": FaceStyle::ALL.iter().map(|item| item.key()).collect::<Vec<_>>()}
             }
         });
         for field in Field::ALL {

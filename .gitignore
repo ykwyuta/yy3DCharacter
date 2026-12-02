@@ -2,3 +2,7 @@
 *.yychar
 *.glb
 *.png
+!/docs/koharu/concept.png
+!/docs/koharu/turnaround.png
+!/docs/koharu/preview.png
+!/docs/koharu/koharu.yychar

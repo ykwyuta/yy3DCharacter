@@ -1,7 +1,7 @@
 use super::{Action, Area, Canvas, State, Tab, canvas::Font};
 use crate::{
     mesh::Mesh,
-    model::{Character, Field, Hair, Outfit, Preset, Swatch},
+    model::{Character, FaceStyle, Field, Hair, Outfit, Preset, Swatch},
     preview,
 };
 
@@ -308,13 +308,30 @@ fn inspector(c: &Canvas, s: &mut State, right: i32) {
                 Field::Legs,
             ],
         ),
-        Tab::Face => sliders(
-            c,
-            s,
-            x,
-            "Facial features",
-            &[Field::Jaw, Field::Eyes, Field::Spacing, Field::Smile],
-        ),
+        Tab::Face => {
+            sliders(
+                c,
+                s,
+                x,
+                "Facial features",
+                &[Field::Jaw, Field::Eyes, Field::Spacing, Field::Smile],
+            );
+            c.text(Area::new(x, 444, 260, 22), "Eye shape", TEXT, Font::Label);
+            for (i, &style) in FaceStyle::ALL.iter().enumerate() {
+                button(
+                    c,
+                    s,
+                    Area::new(x + i as i32 * 132, 471, 126, 34),
+                    style.label(),
+                    Action::FaceStyle(style),
+                    if s.character.face_style == style {
+                        Button::Selected
+                    } else {
+                        Button::Plain
+                    },
+                );
+            }
+        }
         Tab::Style => {
             c.text(Area::new(x, 215, 260, 35), "Hair", TEXT, Font::Title);
             for (i, &hair) in Hair::ALL.iter().enumerate() {
@@ -332,9 +349,15 @@ fn inspector(c: &Canvas, s: &mut State, right: i32) {
                     },
                 );
             }
-            c.text(Area::new(x, 359, 260, 35), "Outfit", TEXT, Font::Title);
+            let outfit_y = 261 + 43 * Hair::ALL.len().div_ceil(2) as i32 + 10;
+            c.text(Area::new(x, outfit_y, 260, 35), "Outfit", TEXT, Font::Title);
             for (i, &outfit) in Outfit::ALL.iter().enumerate() {
-                let area = Area::new(x + 88 * i as i32, 404, 83, 36);
+                let area = Area::new(
+                    x + 132 * (i as i32 % 2),
+                    outfit_y + 40 + 43 * (i as i32 / 2),
+                    126,
+                    36,
+                );
                 button(
                     c,
                     s,
